@@ -104,3 +104,12 @@ class AddressTests(APITestCase):
         self.assertEqual([x["id"] for x in listing if x["is_default"]], [b["id"]])
         self.client.delete(f"/api/auth/addresses/{b['id']}/")
         self.assertTrue(self.client.get(f"/api/auth/addresses/{a['id']}/").json()["is_default"])
+
+    def test_addresses_are_private(self):
+        a = self.addr()
+        other = get_user_model().objects.create_user("bob", "bob@example.com", "pw-strong-123")
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get("/api/auth/addresses/").json(), [])
+        self.assertEqual(self.client.get(f"/api/auth/addresses/{a['id']}/").status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get("/api/auth/addresses/").status_code, 401)
