@@ -80,3 +80,18 @@ class ProfileAndPasswordTests(APITestCase):
         self.assertEqual(self.client.post(url, {**params, "new_password": "another-one-000"}).status_code, 400)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("brand-new-789"))
+
+    def test_password_reset_does_not_reveal_unknown_emails(self):
+        res = self.client.post("/api/auth/password/reset/", {"email": "nobody@example.com"})
+        self.assertEqual(res.status_code, 202)
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class AddressTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        self.client.force_authenticate(self.user)
+
+    def addr(self, **kw):
+        data = {"full_name": "Ada L", "address": "1 Way", "city": "London", "postal_code": "N1", "country": "UK", **kw}
+        return self.client.post("/api/auth/addresses/", data).json()
