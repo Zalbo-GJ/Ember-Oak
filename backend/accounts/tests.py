@@ -95,3 +95,12 @@ class AddressTests(APITestCase):
     def addr(self, **kw):
         data = {"full_name": "Ada L", "address": "1 Way", "city": "London", "postal_code": "N1", "country": "UK", **kw}
         return self.client.post("/api/auth/addresses/", data).json()
+
+    def test_first_address_is_default_and_default_moves(self):
+        a = self.addr(label="Home")
+        self.assertTrue(a["is_default"])
+        b = self.addr(label="Work", is_default=True)
+        listing = self.client.get("/api/auth/addresses/").json()
+        self.assertEqual([x["id"] for x in listing if x["is_default"]], [b["id"]])
+        self.client.delete(f"/api/auth/addresses/{b['id']}/")
+        self.assertTrue(self.client.get(f"/api/auth/addresses/{a['id']}/").json()["is_default"])
