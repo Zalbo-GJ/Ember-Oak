@@ -51,3 +51,9 @@ class ProfileAndPasswordTests(APITestCase):
         self.assertEqual(res.status_code, 200)
         self.user.refresh_from_db()
         self.assertEqual((self.user.first_name, self.user.username), ("Augusta", "ada"))
+
+    def test_profile_email_must_be_unique(self):
+        get_user_model().objects.create_user("bob", "bob@example.com", "pw-strong-123")
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.patch("/api/auth/me/", {"email": "BOB@example.com"}).status_code, 400)
+        self.assertEqual(self.client.patch("/api/auth/me/", {"email": "ada@example.com"}).status_code, 200)
