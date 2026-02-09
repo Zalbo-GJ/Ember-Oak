@@ -44,3 +44,10 @@ class ProfileAndPasswordTests(APITestCase):
     def setUp(self):
         cache.clear()  # reset throttling between tests
         self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123", first_name="Ada")
+
+    def test_update_profile_but_not_username(self):
+        self.client.force_authenticate(self.user)
+        res = self.client.patch("/api/auth/me/", {"first_name": "Augusta", "username": "hacker"})
+        self.assertEqual(res.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.first_name, self.user.username), ("Augusta", "ada"))
