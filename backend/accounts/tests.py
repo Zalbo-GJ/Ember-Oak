@@ -17,3 +17,9 @@ class AuthTests(APITestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("email", res.json())
         self.assertIn("password", res.json())
+
+    def test_login_and_me(self):
+        get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        token = self.client.post("/api/auth/login/", {"username": "ada", "password": "pw-strong-123"}).json()["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(self.client.get("/api/auth/me/").json()["username"], "ada")
