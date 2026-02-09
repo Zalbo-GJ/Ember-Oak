@@ -57,3 +57,12 @@ class ProfileAndPasswordTests(APITestCase):
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.patch("/api/auth/me/", {"email": "BOB@example.com"}).status_code, 400)
         self.assertEqual(self.client.patch("/api/auth/me/", {"email": "ada@example.com"}).status_code, 200)
+
+    def test_change_password_checks_current_and_strength(self):
+        self.client.force_authenticate(self.user)
+        url = "/api/auth/password/change/"
+        self.assertEqual(self.client.post(url, {"current_password": "wrong", "new_password": "new-strong-456"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"current_password": "pw-strong-123", "new_password": "123"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"current_password": "pw-strong-123", "new_password": "new-strong-456"}).status_code, 204)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("new-strong-456"))
