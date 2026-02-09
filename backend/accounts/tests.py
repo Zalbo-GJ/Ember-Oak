@@ -27,3 +27,20 @@ class AuthTests(APITestCase):
     def test_me_requires_auth_and_bad_login_fails(self):
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 401)
         self.assertEqual(self.client.post("/api/auth/login/", {"username": "x", "password": "y"}).status_code, 401)
+
+    def test_user_cannot_make_themselves_staff(self):
+        user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        self.client.force_authenticate(user)
+        self.client.patch("/api/auth/me/", {"is_staff": True})
+        user.refresh_from_db()
+        self.assertFalse(user.is_staff)
+
+
+from django.core import mail
+from django.core.cache import cache
+
+
+class ProfileAndPasswordTests(APITestCase):
+    def setUp(self):
+        cache.clear()  # reset throttling between tests
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123", first_name="Ada")
