@@ -23,3 +23,7 @@ class AuthTests(APITestCase):
         token = self.client.post("/api/auth/login/", {"username": "ada", "password": "pw-strong-123"}).json()["access"]
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
         self.assertEqual(self.client.get("/api/auth/me/").json()["username"], "ada")
+
+    def test_me_requires_auth_and_bad_login_fails(self):
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login/", {"username": "x", "password": "y"}).status_code, 401)
