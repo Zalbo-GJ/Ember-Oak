@@ -66,3 +66,17 @@ class ProfileAndPasswordTests(APITestCase):
         self.assertEqual(self.client.post(url, {"current_password": "pw-strong-123", "new_password": "new-strong-456"}).status_code, 204)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("new-strong-456"))
+
+    def test_password_reset_flow(self):
+        res = self.client.post("/api/auth/password/reset/", {"email": "ADA@example.com"})
+        self.assertEqual(res.status_code, 202)
+        self.assertEqual(len(mail.outbox), 1)
+        link = next(line for line in mail.outbox[0].body.splitlines() if "reset-password" in line)
+        params = dict(p.split("=", 1) for p in link.split("?", 1)[1].split("&"))
+        url = "/api/auth/password/reset/confirm/"
+        self.assertEqual(self.client.post(url, {**params, "new_password": "123"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {**params, "new_password": "brand-new-789"}).status_code, 204)
+        # token is single-use: password hash changed, so it no longer validates
+        self.assertEqual(self.client.post(url, {**params, "new_password": "another-one-000"}).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("brand-new-789"))
