@@ -83,3 +83,79 @@ class CheckoutSerializer(serializers.Serializer):
     postal_code = serializers.CharField(max_length=20)
     country = serializers.CharField(max_length=80)
     items = CheckoutItemSerializer(many=True, allow_empty=False)
+
+
+class NewsletterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NewsletterSubscriber
+        fields = ["email"]
+        extra_kwargs = {"email": {"validators": []}}
+
+
+class WishlistAddSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField(required=False)
+    product_ids = serializers.ListField(child=serializers.IntegerField(), required=False, max_length=100)
+
+    def validate(self, attrs):
+        ids = set(attrs.get("product_ids") or []) | ({attrs["product_id"]} if "product_id" in attrs else set())
+        if not ids:
+            raise serializers.ValidationError("Send product_id or product_ids.")
+        products = list(Product.objects.filter(id__in=ids, is_active=True))
+        if "product_id" in attrs and not products:
+            raise serializers.ValidationError({"product_id": ["Unknown product."]})
+        return {"products": products}
+
+
+class SubscriptionProductSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = ["id", "name", "slug", "image", "price", "origin", "tasting_notes", "roast_level", "stock"]
+
+
+class SubscriptionSerializer(serializers.ModelSerializer):
+    product = SubscriptionProductSerializer(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(is_active=True), source="product", write_only=True, required=False
+    )
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+    grind_display = serializers.CharField(source="get_grind_display", read_only=True)
+    unit_price = serializers.DecimalField(max_digits=8, decimal_places=2, read_only=True)
+    price_per_delivery = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    savings_per_delivery = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    deliveries = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Subscription
+        fields = [
+            "id", "product", "product_id", "quantity", "interval_weeks", "grind", "grind_display",
+            "status", "status_display", "next_delivery", "unit_price", "price_per_delivery",
+            "savings_per_delivery", "deliveries", "full_name", "address", "city", "postal_code",
+            "country", "created_at",
+        ]
+        read_only_fields = ["status", "next_delivery", "created_at"]
+
+    def get_deliveries(self, obj):
+        return obj.orders.count()
+
+    def validate_product_id(self, product):
+        from .subscriptions import is_subscribable
+        if not is_subscribable(product):
+            raise serializers.ValidationError("Only coffee can be delivered on a subscription.")
+        return product
+
+    def validate_quantity(self, value):
+        if not 1 <= value <= Subscription.MAX_QUANTITY:
+            raise serializers.ValidationError(f"Choose between 1 and {Subscription.MAX_QUANTITY} bags.")
+        return value
+
+    def validate_interval_weeks(self, value):
+        if value not in Subscription.INTERVALS:
+            raise serializers.ValidationError("Choose a delivery every 1, 2 or 4 weeks.")
+        return value
+
+    def validate(self, attrs):
+        if self.instance is None:
+            missing = [f for f in ("product", "full_name", "address", "city", "postal_code", "country") if not attrs.get(f)]
+            if missing:
+                raise serializers.ValidationError({("product_id" if f == "product" else f): ["This field is required."] for f in missing})
+        return attrs
