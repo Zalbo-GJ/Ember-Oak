@@ -150,3 +150,84 @@ class ProductViewSet(viewsets.ModelViewSet):
             product=product, user=request.user, defaults=serializer.validated_data
         )
         return Response(ReviewSerializer(review).data, status=status.HTTP_201_CREATED)
+
+
+class OrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    serializer_class = OrderSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        return Order.objects.filter(user=self.request.user).prefetch_related("items__product")
+
+    @action(detail=False, methods=["post"])
+    def checkout(self, request):
+        serializer = CheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = create_order(request.user, serializer.validated_data)
+        redirect_url = start_payment(order)
+        return Response(
+            {"order": OrderSerializer(order).data, "redirect_url": redirect_url},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def config_view(request):
+    return Response({"payments": "stripe" if settings.STRIPE_SECRET_KEY else "demo"})
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def newsletter_view(request):
+    serializer = NewsletterSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    NewsletterSubscriber.objects.get_or_create(email=serializer.validated_data["email"].lower())
+    return Response({"detail": "Subscribed."}, status=status.HTTP_201_CREATED)
+
+
+@csrf_exempt
+def stripe_webhook(request):
+    try:
+        event = stripe.Webhook.construct_event(
+            request.body, request.headers.get("Stripe-Signature", ""), settings.STRIPE_WEBHOOK_SECRET
+        )
+    except (ValueError, stripe.SignatureVerificationError):
+        return HttpResponse(status=400)
+
+    if subs.handle_stripe_event(event):
+        return HttpResponse(status=200)
+    if event["type"] == "checkout.session.completed":
+        session = event["data"]["object"]
+        order = Order.objects.filter(id=session.get("client_reference_id")).first()
+        if order:
+            mark_paid(order)
+    return HttpResponse(status=200)
+
+
+class WishlistViewSet(viewsets.ViewSet):
+    """GET lists saved products, POST {product_id} or {product_ids: [...]} saves, DELETE /<product_id>/ removes."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def list(self, request):
+        order = list(WishlistItem.objects.filter(user=request.user).values_list("product_id", flat=True))
+        products = (
+            Product.objects.filter(id__in=order, is_active=True)
+            .select_related("category")
+            .annotate(average_rating=Avg("reviews__rating"), review_count=Count("reviews"))
+        )
+        rank = {pid: i for i, pid in enumerate(order)}  # newest saved first
+        return Response(ProductSerializer(sorted(products, key=lambda p: rank[p.id]), many=True).data)
+
+    def create(self, request):
+        serializer = WishlistAddSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        for product in serializer.validated_data["products"]:
+            WishlistItem.objects.get_or_create(user=request.user, product=product)
+        return self.list(request)
+
+    def destroy(self, request, pk=None):
+        WishlistItem.objects.filter(user=request.user, product_id=pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
