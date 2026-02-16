@@ -231,3 +231,58 @@ class WishlistViewSet(viewsets.ViewSet):
     def destroy(self, request, pk=None):
         WishlistItem.objects.filter(user=request.user, product_id=pk).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SubscriptionViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+    mixins.UpdateModelMixin, viewsets.GenericViewSet,
+):
+    """Own subscriptions. POST creates (returns redirect_url); PATCH changes coffee, size, grind, cadence or address."""
+
+    serializer_class = SubscriptionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        # Abandoned Stripe checkouts stay "pending" and aren't shown.
+        return (
+            Subscription.objects.filter(user=self.request.user)
+            .exclude(status=Subscription.Status.PENDING)
+            .select_related("product")
+        )
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = {"quantity": 1, "interval_weeks": 2, "grind": Subscription.Grind.WHOLE_BEAN, **serializer.validated_data}
+        sub, redirect_url = subs.start_subscription(request.user, data)
+        return Response(
+            {"subscription": SubscriptionSerializer(sub).data, "redirect_url": redirect_url},
+            status=status.HTTP_201_CREATED,
+        )
+
+    def perform_update(self, serializer):
+        subs.update(serializer.instance, serializer.validated_data)
+
+    def _act(self, fn):
+        sub = self.get_object()
+        fn(sub)
+        sub.refresh_from_db()
+        return Response(SubscriptionSerializer(sub).data)
+
+    @action(detail=True, methods=["post"])
+    def skip(self, request, pk=None):
+        return self._act(subs.skip)
+
+    @action(detail=True, methods=["post"])
+    def pause(self, request, pk=None):
+        return self._act(subs.pause)
+
+    @action(detail=True, methods=["post"])
+    def resume(self, request, pk=None):
+        return self._act(subs.resume)
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        return self._act(subs.cancel)
