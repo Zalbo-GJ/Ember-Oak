@@ -94,3 +94,9 @@ class ReviewAndNewsletterTests(APITestCase):
         cat = Category.objects.create(name="Beans", slug="beans")
         self.product = Product.objects.create(category=cat, name="Bean", slug="bean", description="x", price=Decimal("10"), stock=3)
         self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+
+    def test_review_requires_login_and_valid_rating(self):
+        url = "/api/products/bean/reviews/"
+        self.assertEqual(self.client.post(url, {"rating": 5}).status_code, 401)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(url, {"rating": 9}).status_code, 400)
