@@ -56,3 +56,20 @@ class CatalogTests(APITestCase):
         self.assertEqual(self.client.get("/api/products/?search=kettle").json()["count"], 1)
         self.assertEqual(self.client.get("/api/products/?in_stock=true").json()["count"], 1)
         self.assertEqual(self.client.get("/api/products/?max_price=35").json()["results"][0]["slug"], "scale")
+
+    def test_non_admin_cannot_create_product(self):
+        self.assertIn(self.client.post("/api/products/", {}).status_code, (401, 403))
+
+
+class FacetedFilterTests(APITestCase):
+    def setUp(self):
+        beans = Category.objects.create(name="Beans", slug="beans")
+        gear = Category.objects.create(name="Gear", slug="gear")
+        mk = lambda **kw: Product.objects.create(description="x", stock=5, **kw)
+        mk(category=beans, name="Kenya", slug="kenya", price=Decimal("20"), origin="Kenya", process="Washed", roast_level=2)
+        mk(category=beans, name="Blend", slug="blend", price=Decimal("15"), origin="Brazil / Colombia", process="Natural", roast_level=3)
+        mk(category=beans, name="Colombia", slug="colombia", price=Decimal("22"), origin="Colombia", process="Washed", roast_level=2)
+        mk(category=gear, name="Kettle", slug="kettle", price=Decimal("45"))
+
+    def slugs(self, query):
+        return sorted(p["slug"] for p in self.client.get(f"/api/products/?{query}").json()["results"])
