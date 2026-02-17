@@ -31,3 +31,8 @@ class CheckoutTests(APITestCase):
     def test_free_shipping_over_threshold(self):
         self.checkout([{"product_id": self.bean.id, "quantity": 3}])
         self.assertEqual(Order.objects.get().shipping, Decimal("0.00"))
+
+    def test_rejects_quantity_over_stock(self):
+        res = self.checkout([{"product_id": self.bean.id, "quantity": 3}, {"product_id": self.bean.id, "quantity": 3}])
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(Order.objects.exists())
