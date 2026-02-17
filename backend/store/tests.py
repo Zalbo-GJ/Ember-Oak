@@ -1,0 +1,29 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from .models import Category, Order, Product, Review
+
+ADDRESS = {"full_name": "Ada L", "address": "1 Main St", "city": "Kyiv", "postal_code": "01001", "country": "UA"}
+
+
+class CheckoutTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        cat = Category.objects.create(name="Beans", slug="beans")
+        self.bean = Product.objects.create(category=cat, name="Bean", slug="bean", description="x", price=Decimal("20.00"), stock=5)
+        self.client.force_authenticate(self.user)
+
+    def checkout(self, items):
+        return self.client.post("/api/orders/checkout/", {**ADDRESS, "items": items}, format="json")
+
+    def test_uses_server_prices_and_decrements_stock(self):
+        res = self.checkout([{"product_id": self.bean.id, "quantity": 2}])
+        self.assertEqual(res.status_code, 201)
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal("40.00"))
+        self.assertEqual(order.shipping, Decimal("6.00"))
+        self.assertEqual(order.status, Order.Status.PAID)  # demo mode
+        self.bean.refresh_from_db()
+        self.assertEqual(self.bean.stock, 3)
