@@ -73,3 +73,9 @@ class FacetedFilterTests(APITestCase):
 
     def slugs(self, query):
         return sorted(p["slug"] for p in self.client.get(f"/api/products/?{query}").json()["results"])
+
+    def test_multi_value_filters_match_any(self):
+        self.assertEqual(self.slugs("origin=Colombia"), ["blend", "colombia"])
+        self.assertEqual(self.slugs("roast=2,3"), ["blend", "colombia", "kenya"])
+        self.assertEqual(self.slugs("category=beans,gear&max_price=16"), ["blend"])
+        self.assertEqual(self.slugs("process=washed&roast=2"), ["colombia", "kenya"])
