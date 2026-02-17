@@ -100,3 +100,11 @@ class ReviewAndNewsletterTests(APITestCase):
         self.assertEqual(self.client.post(url, {"rating": 5}).status_code, 401)
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.post(url, {"rating": 9}).status_code, 400)
+
+    def test_second_review_updates_first(self):
+        self.client.force_authenticate(self.user)
+        self.client.post("/api/products/bean/reviews/", {"rating": 3, "comment": "ok"})
+        self.client.post("/api/products/bean/reviews/", {"rating": 5, "comment": "better"})
+        data = self.client.get("/api/products/bean/").json()
+        self.assertEqual(data["review_count"], 1)
+        self.assertEqual(data["average_rating"], 5.0)
