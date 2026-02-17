@@ -36,3 +36,7 @@ class CheckoutTests(APITestCase):
         res = self.checkout([{"product_id": self.bean.id, "quantity": 3}, {"product_id": self.bean.id, "quantity": 3}])
         self.assertEqual(res.status_code, 400)
         self.assertFalse(Order.objects.exists())
+
+    def test_requires_login(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.checkout([{"product_id": self.bean.id, "quantity": 1}]).status_code, 401)
