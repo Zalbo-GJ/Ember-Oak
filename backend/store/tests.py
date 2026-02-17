@@ -40,3 +40,19 @@ class CheckoutTests(APITestCase):
     def test_requires_login(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.checkout([{"product_id": self.bean.id, "quantity": 1}]).status_code, 401)
+
+    def test_orders_are_private(self):
+        self.checkout([{"product_id": self.bean.id, "quantity": 1}])
+        other = get_user_model().objects.create_user("bob", "bob@example.com", "pw-strong-123")
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get("/api/orders/").json(), [])
+
+
+class CatalogTests(APITestCase):
+    def test_filters_and_search(self):
+        cat = Category.objects.create(name="Gear", slug="gear")
+        Product.objects.create(category=cat, name="Kettle", slug="kettle", description="pour", price=Decimal("45"), stock=1)
+        Product.objects.create(category=cat, name="Scale", slug="scale", description="weigh", price=Decimal("30"), stock=0)
+        self.assertEqual(self.client.get("/api/products/?search=kettle").json()["count"], 1)
+        self.assertEqual(self.client.get("/api/products/?in_stock=true").json()["count"], 1)
+        self.assertEqual(self.client.get("/api/products/?max_price=35").json()["results"][0]["slug"], "scale")
