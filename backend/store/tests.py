@@ -27,3 +27,7 @@ class CheckoutTests(APITestCase):
         self.assertEqual(order.status, Order.Status.PAID)  # demo mode
         self.bean.refresh_from_db()
         self.assertEqual(self.bean.stock, 3)
+
+    def test_free_shipping_over_threshold(self):
+        self.checkout([{"product_id": self.bean.id, "quantity": 3}])
+        self.assertEqual(Order.objects.get().shipping, Decimal("0.00"))
