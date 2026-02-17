@@ -79,3 +79,18 @@ class FacetedFilterTests(APITestCase):
         self.assertEqual(self.slugs("roast=2,3"), ["blend", "colombia", "kenya"])
         self.assertEqual(self.slugs("category=beans,gear&max_price=16"), ["blend"])
         self.assertEqual(self.slugs("process=washed&roast=2"), ["colombia", "kenya"])
+
+    def test_facet_counts_ignore_their_own_filter(self):
+        data = self.client.get("/api/products/facets/?origin=Kenya").json()
+        origins = {o["value"]: o["count"] for o in data["origins"]}
+        self.assertEqual(origins, {"Brazil": 1, "Colombia": 2, "Kenya": 1})
+        # Other facets are narrowed by the active origin filter.
+        self.assertEqual([p["value"] for p in data["processes"]], ["Washed"])
+        self.assertEqual(data["price"], {"min": 15, "max": 45})
+
+
+class ReviewAndNewsletterTests(APITestCase):
+    def setUp(self):
+        cat = Category.objects.create(name="Beans", slug="beans")
+        self.product = Product.objects.create(category=cat, name="Bean", slug="bean", description="x", price=Decimal("10"), stock=3)
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
