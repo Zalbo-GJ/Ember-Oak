@@ -69,3 +69,75 @@ def start_subscription(user, data) -> tuple[Subscription, str]:
     sub.stripe_session_id = session.id
     sub.save(update_fields=["stripe_session_id"])
     return sub, session.url
+
+
+def activate(sub: Subscription, stripe_subscription_id: str = ""):
+    if sub.status != Subscription.Status.PENDING:
+        return
+    sub.status = Subscription.Status.ACTIVE
+    sub.next_delivery = _today()
+    if stripe_subscription_id:
+        sub.stripe_subscription_id = stripe_subscription_id
+    sub.save(update_fields=["status", "next_delivery", "stripe_subscription_id"])
+
+
+@transaction.atomic
+def fulfil(sub: Subscription) -> Order | None:
+    """Turn one delivery into a paid Order, decrement stock and schedule the next one.
+
+    Returns None (and keeps the date, so it retries) when the coffee is out of stock.
+    """
+    product = Product.objects.select_for_update().get(pk=sub.product_id)
+    if not product.is_active or product.stock < sub.quantity:
+        log.warning("Subscription %s: %s unavailable (stock %s)", sub.id, product, product.stock)
+        return None
+    sub.product = product
+    total = sub.price_per_delivery
+    order = Order.objects.create(
+        user=sub.user, subscription=sub, status=Order.Status.PAID,
+        subtotal=total, shipping=0, total=total, **{k: getattr(sub, k) for k in ADDRESS_FIELDS},
+    )
+    OrderItem.objects.create(
+        order=order, product=product, quantity=sub.quantity, unit_price=sub.unit_price,
+        product_name=f"{product.name} · {sub.get_grind_display()} (subscription)",
+    )
+    product.stock -= sub.quantity
+    product.save(update_fields=["stock"])
+    sub.next_delivery = _today() + timedelta(weeks=sub.interval_weeks)
+    sub.save(update_fields=["next_delivery"])
+    return order
+
+
+def due_subscriptions():
+    """Demo-mode renewals: active, not billed by Stripe, and due today or earlier."""
+    return Subscription.objects.filter(
+        status=Subscription.Status.ACTIVE, stripe_subscription_id="", next_delivery__lte=_today()
+    ).select_related("product", "user")
+
+
+# --- customer actions -------------------------------------------------------
+
+def _require(sub: Subscription, *statuses):
+    if sub.status not in statuses:
+        raise ValidationError({"detail": f"This subscription is {sub.get_status_display().lower()}."})
+
+
+def skip(sub: Subscription):
+    _require(sub, Subscription.Status.ACTIVE)
+    sub.next_delivery = max(sub.next_delivery or _today(), _today()) + timedelta(weeks=sub.interval_weeks)
+    sub.save(update_fields=["next_delivery"])
+    if sub.stripe_subscription_id and stripe_enabled():
+        # Void invoices until the day before the new delivery date.
+        resume_at = timezone.make_aware(datetime.combine(sub.next_delivery - timedelta(days=1), time.min))
+        stripe.Subscription.modify(
+            sub.stripe_subscription_id,
+            pause_collection={"behavior": "void", "resumes_at": int(resume_at.timestamp())},
+        )
+
+
+def pause(sub: Subscription):
+    _require(sub, Subscription.Status.ACTIVE)
+    sub.status = Subscription.Status.PAUSED
+    sub.save(update_fields=["status"])
+    if sub.stripe_subscription_id and stripe_enabled():
+        stripe.Subscription.modify(sub.stripe_subscription_id, pause_collection={"behavior": "void"})
