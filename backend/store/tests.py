@@ -131,3 +131,6 @@ class WishlistTests(APITestCase):
         self.a = Product.objects.create(category=cat, name="A", slug="a", description="x", price=Decimal("10"), stock=3)
         self.b = Product.objects.create(category=cat, name="B", slug="b", description="x", price=Decimal("12"), stock=3)
         self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+
+    def test_requires_login(self):
+        self.assertEqual(self.client.get("/api/wishlist/").status_code, 401)
