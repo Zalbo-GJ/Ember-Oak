@@ -252,3 +252,21 @@ class SubscriptionTests(APITestCase):
         self.assertEqual(Order.objects.filter(subscription_id=sid).count(), 2)
         self.assertEqual(Order.objects.filter(subscription_id=paused_id).count(), 1)
         self.assertEqual(Subscription.objects.get(id=sid).next_delivery, self.today + timedelta(weeks=2))
+
+    def test_renewal_waits_when_out_of_stock(self):
+        sid = self.start().json()["subscription"]["id"]
+        Product.objects.filter(id=self.bean.id).update(stock=1)
+        Subscription.objects.update(next_delivery=self.today)
+        call_command("process_subscriptions", stdout=mock.MagicMock())
+        self.assertEqual(Order.objects.filter(subscription_id=sid).count(), 1)
+        self.assertEqual(Subscription.objects.get(id=sid).next_delivery, self.today)  # retried tomorrow
+
+
+@override_settings(STRIPE_SECRET_KEY="sk_test_dummy")
+class StripeSubscriptionTests(APITestCase):
+    def setUp(self):
+        cat = Category.objects.create(name="Coffee", slug="coffee")
+        self.bean = Product.objects.create(category=cat, name="Bean", slug="bean", description="x",
+                                           price=Decimal("20.00"), stock=10, roast_level=2)
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        self.client.force_authenticate(self.user)
