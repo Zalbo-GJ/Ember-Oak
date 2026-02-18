@@ -150,3 +150,41 @@ class WishlistTests(APITestCase):
         res = self.client.post("/api/wishlist/", {"product_ids": [self.a.id, self.b.id, 9999]}, format="json")
         self.assertEqual(len(res.json()), 2)
         self.assertEqual(self.client.post("/api/wishlist/", {"product_id": 9999}).status_code, 400)
+
+    def test_review_counts_not_inflated_by_other_wishlists(self):
+        other = get_user_model().objects.create_user("bob", "bob@example.com", "pw-strong-123")
+        Review.objects.create(product=self.a, user=other, rating=4)
+        for u in (self.user, other):
+            self.client.force_authenticate(u)
+            self.client.post("/api/wishlist/", {"product_id": self.a.id})
+        item = self.client.get("/api/wishlist/").json()[0]
+        self.assertEqual((item["review_count"], item["average_rating"]), (1, 4.0))
+
+
+from datetime import timedelta
+from unittest import mock
+
+from django.core.management import call_command
+from django.test import override_settings
+from django.utils import timezone
+
+from .models import Subscription
+from . import subscriptions as subs
+
+
+class SubscriptionTests(APITestCase):
+    def setUp(self):
+        coffee = Category.objects.create(name="Coffee", slug="coffee")
+        gear = Category.objects.create(name="Gear", slug="gear")
+        self.bean = Product.objects.create(category=coffee, name="Bean", slug="bean", description="x",
+                                           price=Decimal("20.00"), stock=10, roast_level=2)
+        self.mug = Product.objects.create(category=gear, name="Mug", slug="mug", description="x",
+                                          price=Decimal("18.00"), stock=10)
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
+        self.client.force_authenticate(self.user)
+        self.today = timezone.localdate()
+
+    def start(self, **kw):
+        return self.client.post("/api/subscriptions/", {
+            **ADDRESS, "product_id": self.bean.id, "quantity": 2, "interval_weeks": 2, "grind": "filter", **kw,
+        }, format="json")
