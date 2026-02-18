@@ -57,3 +57,50 @@ def create_order(user, data) -> Order:
         products[pid].stock -= qty
         products[pid].save(update_fields=["stock"])
     return order
+
+
+def start_payment(order: Order) -> str:
+    """Return a URL the browser should go to next."""
+    success = f"{settings.FRONTEND_URL}/orders/{order.id}?success=1"
+    if not settings.STRIPE_SECRET_KEY:
+        mark_paid(order)
+        return success
+
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    line_items = [
+        {
+            "price_data": {
+                "currency": "usd",
+                "product_data": {"name": item.product_name},
+                "unit_amount": int(item.unit_price * 100),
+            },
+            "quantity": item.quantity,
+        }
+        for item in order.items.all()
+    ]
+    if order.shipping:
+        line_items.append({
+            "price_data": {
+                "currency": "usd",
+                "product_data": {"name": "Shipping"},
+                "unit_amount": int(order.shipping * 100),
+            },
+            "quantity": 1,
+        })
+    session = stripe.checkout.Session.create(
+        mode="payment",
+        line_items=line_items,
+        client_reference_id=str(order.id),
+        customer_email=order.user.email or None,
+        success_url=success,
+        cancel_url=f"{settings.FRONTEND_URL}/cart?cancelled=1",
+    )
+    order.stripe_session_id = session.id
+    order.save(update_fields=["stripe_session_id"])
+    return session.url
+
+
+def mark_paid(order: Order):
+    if order.status == Order.Status.PENDING:
+        order.status = Order.Status.PAID
+        order.save(update_fields=["status"])
