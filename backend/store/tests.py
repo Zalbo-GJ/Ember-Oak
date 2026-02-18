@@ -134,3 +134,13 @@ class WishlistTests(APITestCase):
 
     def test_requires_login(self):
         self.assertEqual(self.client.get("/api/wishlist/").status_code, 401)
+
+    def test_add_list_remove_newest_first_and_idempotent(self):
+        self.client.force_authenticate(self.user)
+        self.client.post("/api/wishlist/", {"product_id": self.a.id})
+        res = self.client.post("/api/wishlist/", {"product_id": self.b.id})
+        self.client.post("/api/wishlist/", {"product_id": self.b.id})
+        self.assertEqual([p["slug"] for p in res.json()], ["b", "a"])
+        self.assertEqual(len(self.client.get("/api/wishlist/").json()), 2)
+        self.assertEqual(self.client.delete(f"/api/wishlist/{self.a.id}/").status_code, 204)
+        self.assertEqual([p["slug"] for p in self.client.get("/api/wishlist/").json()], ["b"])
