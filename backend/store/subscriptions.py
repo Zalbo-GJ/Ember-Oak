@@ -141,3 +141,71 @@ def pause(sub: Subscription):
     sub.save(update_fields=["status"])
     if sub.stripe_subscription_id and stripe_enabled():
         stripe.Subscription.modify(sub.stripe_subscription_id, pause_collection={"behavior": "void"})
+
+
+def resume(sub: Subscription):
+    _require(sub, Subscription.Status.PAUSED)
+    sub.status = Subscription.Status.ACTIVE
+    sub.next_delivery = max(sub.next_delivery or _today(), _today() + timedelta(days=2))
+    sub.save(update_fields=["status", "next_delivery"])
+    if sub.stripe_subscription_id and stripe_enabled():
+        stripe.Subscription.modify(sub.stripe_subscription_id, pause_collection="")
+
+
+def cancel(sub: Subscription):
+    _require(sub, Subscription.Status.ACTIVE, Subscription.Status.PAUSED, Subscription.Status.PENDING)
+    sub.status = Subscription.Status.CANCELLED
+    sub.cancelled_at = timezone.now()
+    sub.next_delivery = None
+    sub.save(update_fields=["status", "cancelled_at", "next_delivery"])
+    if sub.stripe_subscription_id and stripe_enabled():
+        stripe.Subscription.cancel(sub.stripe_subscription_id)
+
+
+def update(sub: Subscription, changes: dict):
+    _require(sub, Subscription.Status.ACTIVE, Subscription.Status.PAUSED)
+    billing_changed = any(k in changes for k in ("product", "quantity", "interval_weeks", "grind"))
+    for k, v in changes.items():
+        setattr(sub, k, v)
+    sub.save()
+    if billing_changed and sub.stripe_subscription_id and stripe_enabled():
+        remote = stripe.Subscription.retrieve(sub.stripe_subscription_id)
+        stripe.Subscription.modify(
+            sub.stripe_subscription_id,
+            items=[{"id": remote["items"]["data"][0]["id"], "price_data": _stripe_price_data(sub), "quantity": sub.quantity}],
+            proration_behavior="none",
+        )
+    return sub
+
+
+# --- Stripe webhooks ----------------------------------------------------------
+
+def handle_stripe_event(event) -> bool:
+    """Returns True if the event concerned a subscription."""
+    kind, obj = event["type"], event["data"]["object"]
+    if kind == "checkout.session.completed" and obj.get("mode") == "subscription":
+        sub_id = (obj.get("metadata") or {}).get("subscription_id")
+        sub = Subscription.objects.filter(id=sub_id).first()
+        if sub:
+            activate(sub, obj.get("subscription") or "")
+        return True
+    if kind == "invoice.paid" and obj.get("subscription"):
+        sub = Subscription.objects.filter(stripe_subscription_id=obj["subscription"]).first()
+        if sub is None:
+            # invoice.paid can arrive before checkout.session.completed
+            meta = ((obj.get("subscription_details") or {}).get("metadata") or {})
+            sub = Subscription.objects.filter(id=meta.get("subscription_id")).first()
+            if sub:
+                activate(sub, obj["subscription"])
+        if sub and sub.status == Subscription.Status.ACTIVE:
+            fulfil(sub)
+        return True
+    if kind == "customer.subscription.deleted":
+        sub = Subscription.objects.filter(stripe_subscription_id=obj.get("id")).first()
+        if sub and sub.status != Subscription.Status.CANCELLED:
+            sub.status = Subscription.Status.CANCELLED
+            sub.cancelled_at = timezone.now()
+            sub.next_delivery = None
+            sub.save(update_fields=["status", "cancelled_at", "next_delivery"])
+        return True
+    return False
