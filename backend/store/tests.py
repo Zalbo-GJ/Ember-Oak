@@ -242,3 +242,13 @@ class SubscriptionTests(APITestCase):
         self.client.force_authenticate(get_user_model().objects.create_user("bob", "b@example.com", "pw-strong-123"))
         self.assertEqual(self.client.get("/api/subscriptions/").json(), [])
         self.assertEqual(self.client.post(f"/api/subscriptions/{sid}/cancel/").status_code, 404)
+
+    def test_renewal_command(self):
+        sid = self.start().json()["subscription"]["id"]
+        paused_id = self.start(quantity=1).json()["subscription"]["id"]
+        self.client.post(f"/api/subscriptions/{paused_id}/pause/")
+        Subscription.objects.update(next_delivery=self.today)
+        call_command("process_subscriptions", stdout=mock.MagicMock())
+        self.assertEqual(Order.objects.filter(subscription_id=sid).count(), 2)
+        self.assertEqual(Order.objects.filter(subscription_id=paused_id).count(), 1)
+        self.assertEqual(Subscription.objects.get(id=sid).next_delivery, self.today + timedelta(weeks=2))
