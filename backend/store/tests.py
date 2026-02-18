@@ -226,3 +226,13 @@ class SubscriptionTests(APITestCase):
         self.assertEqual((res["status"], res["next_delivery"]), ("cancelled", None))
         self.assertEqual(self.client.post(url + "resume/").status_code, 400)
         self.assertEqual(self.client.patch(url, {"quantity": 3}).status_code, 400)
+
+    def test_edit_cadence_size_grind_and_swap_coffee(self):
+        other = Product.objects.create(category=self.bean.category, name="Other", slug="other", description="x",
+                                       price=Decimal("30.00"), stock=5, roast_level=4)
+        sid = self.start().json()["subscription"]["id"]
+        res = self.client.patch(f"/api/subscriptions/{sid}/", {"product_id": other.id, "quantity": 1,
+                                                               "interval_weeks": 4, "grind": "espresso"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual((res.json()["product"]["slug"], res.json()["price_per_delivery"]), ("other", "27.00"))
+        self.assertEqual(self.client.patch(f"/api/subscriptions/{sid}/", {"product_id": self.mug.id}).status_code, 400)
