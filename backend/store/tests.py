@@ -108,3 +108,10 @@ class ReviewAndNewsletterTests(APITestCase):
         data = self.client.get("/api/products/bean/").json()
         self.assertEqual(data["review_count"], 1)
         self.assertEqual(data["average_rating"], 5.0)
+
+    def test_newsletter_is_idempotent_and_validates(self):
+        for _ in range(2):
+            self.assertEqual(self.client.post("/api/newsletter/", {"email": "A@Example.com"}).status_code, 201)
+        self.assertEqual(self.client.post("/api/newsletter/", {"email": "nope"}).status_code, 400)
+        from .models import NewsletterSubscriber
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
