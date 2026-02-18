@@ -144,3 +144,9 @@ class WishlistTests(APITestCase):
         self.assertEqual(len(self.client.get("/api/wishlist/").json()), 2)
         self.assertEqual(self.client.delete(f"/api/wishlist/{self.a.id}/").status_code, 204)
         self.assertEqual([p["slug"] for p in self.client.get("/api/wishlist/").json()], ["b"])
+
+    def test_bulk_merge_and_unknown_product(self):
+        self.client.force_authenticate(self.user)
+        res = self.client.post("/api/wishlist/", {"product_ids": [self.a.id, self.b.id, 9999]}, format="json")
+        self.assertEqual(len(res.json()), 2)
+        self.assertEqual(self.client.post("/api/wishlist/", {"product_id": 9999}).status_code, 400)
