@@ -270,3 +270,33 @@ class StripeSubscriptionTests(APITestCase):
                                            price=Decimal("20.00"), stock=10, roast_level=2)
         self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
         self.client.force_authenticate(self.user)
+
+    @mock.patch("store.subscriptions.stripe.checkout.Session.create")
+    def test_checkout_session_is_recurring_and_webhooks_drive_lifecycle(self, create):
+        create.return_value = mock.Mock(id="cs_1", url="https://checkout.stripe.test/cs_1")
+        res = self.client.post("/api/subscriptions/", {**ADDRESS, "product_id": self.bean.id, "quantity": 1,
+                                                       "interval_weeks": 4, "grind": "espresso"}, format="json")
+        self.assertEqual(res.json()["redirect_url"], "https://checkout.stripe.test/cs_1")
+        kwargs = create.call_args.kwargs
+        self.assertEqual(kwargs["mode"], "subscription")
+        price = kwargs["line_items"][0]["price_data"]
+        self.assertEqual((price["unit_amount"], price["recurring"]), (1800, {"interval": "week", "interval_count": 4}))
+        sub = Subscription.objects.get()
+        self.assertEqual(sub.status, "pending")
+        self.assertEqual(self.client.get("/api/subscriptions/").json(), [])  # pending is hidden
+        self.assertEqual(Order.objects.count(), 0)
+
+        subs.handle_stripe_event({"type": "checkout.session.completed", "data": {"object": {
+            "mode": "subscription", "subscription": "sub_1", "metadata": {"subscription_id": str(sub.id)}}}})
+        subs.handle_stripe_event({"type": "invoice.paid", "data": {"object": {"subscription": "sub_1"}}})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, sub.stripe_subscription_id), ("active", "sub_1"))
+        self.assertEqual(Order.objects.filter(subscription=sub, status="paid").count(), 1)
+
+        with mock.patch("store.subscriptions.stripe.Subscription.modify") as modify:
+            self.client.post(f"/api/subscriptions/{sub.id}/pause/")
+            modify.assert_called_with("sub_1", pause_collection={"behavior": "void"})
+
+        subs.handle_stripe_event({"type": "customer.subscription.deleted", "data": {"object": {"id": "sub_1"}}})
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, "cancelled")
