@@ -236,3 +236,9 @@ class SubscriptionTests(APITestCase):
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual((res.json()["product"]["slug"], res.json()["price_per_delivery"]), ("other", "27.00"))
         self.assertEqual(self.client.patch(f"/api/subscriptions/{sid}/", {"product_id": self.mug.id}).status_code, 400)
+
+    def test_subscriptions_are_private(self):
+        sid = self.start().json()["subscription"]["id"]
+        self.client.force_authenticate(get_user_model().objects.create_user("bob", "b@example.com", "pw-strong-123"))
+        self.assertEqual(self.client.get("/api/subscriptions/").json(), [])
+        self.assertEqual(self.client.post(f"/api/subscriptions/{sid}/cancel/").status_code, 404)
