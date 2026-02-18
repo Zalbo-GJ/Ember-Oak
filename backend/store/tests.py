@@ -213,3 +213,16 @@ class SubscriptionTests(APITestCase):
         self.assertEqual(self.client.post("/api/subscriptions/", {"product_id": self.bean.id}).status_code, 400)
         self.client.force_authenticate(None)
         self.assertEqual(self.start().status_code, 401)
+
+    def test_skip_pause_resume_cancel(self):
+        sid = self.start().json()["subscription"]["id"]
+        url = f"/api/subscriptions/{sid}/"
+        nxt = self.client.post(url + "skip/").json()["next_delivery"]
+        self.assertEqual(nxt, str(self.today + timedelta(weeks=4)))
+        self.assertEqual(self.client.post(url + "pause/").json()["status"], "paused")
+        self.assertEqual(self.client.post(url + "skip/").status_code, 400)  # can't skip while paused
+        self.assertEqual(self.client.post(url + "resume/").json()["status"], "active")
+        res = self.client.post(url + "cancel/").json()
+        self.assertEqual((res["status"], res["next_delivery"]), ("cancelled", None))
+        self.assertEqual(self.client.post(url + "resume/").status_code, 400)
+        self.assertEqual(self.client.patch(url, {"quantity": 3}).status_code, 400)
