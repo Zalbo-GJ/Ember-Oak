@@ -115,3 +115,19 @@ class ReviewAndNewsletterTests(APITestCase):
         self.assertEqual(self.client.post("/api/newsletter/", {"email": "nope"}).status_code, 400)
         from .models import NewsletterSubscriber
         self.assertEqual(NewsletterSubscriber.objects.count(), 1)
+
+    def test_inactive_products_hidden_and_unknown_checkout_product_rejected(self):
+        self.product.is_active = False
+        self.product.save()
+        self.assertEqual(self.client.get("/api/products/bean/").status_code, 404)
+        self.client.force_authenticate(self.user)
+        res = self.client.post("/api/orders/checkout/", {**ADDRESS, "items": [{"product_id": self.product.id, "quantity": 1}]}, format="json")
+        self.assertEqual(res.status_code, 400)
+
+
+class WishlistTests(APITestCase):
+    def setUp(self):
+        cat = Category.objects.create(name="Beans", slug="beans")
+        self.a = Product.objects.create(category=cat, name="A", slug="a", description="x", price=Decimal("10"), stock=3)
+        self.b = Product.objects.create(category=cat, name="B", slug="b", description="x", price=Decimal("12"), stock=3)
+        self.user = get_user_model().objects.create_user("ada", "ada@example.com", "pw-strong-123")
