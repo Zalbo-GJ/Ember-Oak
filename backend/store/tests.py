@@ -203,3 +203,13 @@ class SubscriptionTests(APITestCase):
         self.assertIn("Filter", order.items.get().product_name)
         self.bean.refresh_from_db()
         self.assertEqual(self.bean.stock, 8)
+
+    def test_validation(self):
+        self.assertEqual(self.start(product_id=self.mug.id).status_code, 400)  # not coffee
+        self.assertEqual(self.start(quantity=0).status_code, 400)
+        self.assertEqual(self.start(quantity=6).status_code, 400)
+        self.assertEqual(self.start(interval_weeks=3).status_code, 400)
+        self.assertEqual(self.start(grind="powder").status_code, 400)
+        self.assertEqual(self.client.post("/api/subscriptions/", {"product_id": self.bean.id}).status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.start().status_code, 401)
