@@ -188,3 +188,18 @@ class SubscriptionTests(APITestCase):
         return self.client.post("/api/subscriptions/", {
             **ADDRESS, "product_id": self.bean.id, "quantity": 2, "interval_weeks": 2, "grind": "filter", **kw,
         }, format="json")
+
+    def test_demo_start_ships_first_bag_at_discount_with_free_shipping(self):
+        res = self.start()
+        self.assertEqual(res.status_code, 201, res.content)
+        sub = res.json()["subscription"]
+        self.assertEqual(sub["status"], "active")
+        self.assertEqual(sub["unit_price"], "18.00")  # 10% off $20
+        self.assertEqual(sub["price_per_delivery"], "36.00")
+        self.assertEqual(sub["next_delivery"], str(self.today + timedelta(weeks=2)))
+        self.assertIn("/account/subscriptions?started=", res.json()["redirect_url"])
+        order = Order.objects.get(subscription_id=sub["id"])
+        self.assertEqual((order.status, order.shipping, order.total), ("paid", 0, Decimal("36.00")))
+        self.assertIn("Filter", order.items.get().product_name)
+        self.bean.refresh_from_db()
+        self.assertEqual(self.bean.stock, 8)
