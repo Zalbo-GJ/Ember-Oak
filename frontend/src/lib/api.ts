@@ -104,3 +104,75 @@ export type Subscription = {
   country: string;
   created_at: string;
 };
+
+export type Grind = "whole_bean" | "espresso" | "filter" | "french_press";
+export const GRINDS: [Grind, string][] = [
+  ["whole_bean", "Whole bean"],
+  ["filter", "Filter / pour-over"],
+  ["espresso", "Espresso"],
+  ["french_press", "French press"],
+];
+export const INTERVALS = [1, 2, 4] as const;
+export const SUBSCRIPTION_DISCOUNT = 0.1;
+export const everyLabel = (weeks: number) => (weeks === 1 ? "Every week" : `Every ${weeks} weeks`);
+export const subscriptionPrice = (price: string | number) => Math.round(Number(price) * (1 - SUBSCRIPTION_DISCOUNT) * 100) / 100;
+
+export type Address = {
+  id: number;
+  label: string;
+  full_name: string;
+  address: string;
+  city: string;
+  postal_code: string;
+  country: string;
+  is_default: boolean;
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, public data: unknown) {
+    super(formatError(data) || `Request failed (${status})`);
+  }
+}
+
+/** Flatten DRF error payloads into one readable message. */
+export function formatError(data: unknown): string {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  if (Array.isArray(data)) return data.map(formatError).join(" ");
+  if (typeof data === "object") {
+    return Object.entries(data as Record<string, unknown>)
+      .map(([key, value]) => {
+        const msg = formatError(value);
+        return ["detail", "non_field_errors", "items"].includes(key) ? msg : `${key.replaceAll("_", " ")}: ${msg}`;
+      })
+      .join(" ");
+  }
+  return String(data);
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    cache: "no-store",
+    ...init,
+    headers: { "Content-Type": "application/json", ...init.headers },
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+export const money = (value: string | number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value));
+
+export const FREE_SHIPPING_THRESHOLD = 50;
+export const FLAT_SHIPPING = 6;
+
+export type FacetOption = { value: string; label: string; count: number };
+export type Facets = {
+  categories: FacetOption[];
+  origins: FacetOption[];
+  processes: FacetOption[];
+  roasts: FacetOption[];
+  price: { min: number; max: number };
+  in_stock: number;
+};
