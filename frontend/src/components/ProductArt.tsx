@@ -69,3 +69,46 @@ function Gear({ slug, ink }: { slug: string; ink: string }) {
     </g>
   );
 }
+
+export default function ProductArt({
+  slug,
+  name,
+  origin,
+  category,
+  className = "",
+}: {
+  slug: string;
+  name: string;
+  origin?: string;
+  category: string;
+  className?: string;
+}) {
+  const [bg, accent, ink] = PALETTES[hash(slug) % PALETTES.length];
+  const isCoffee = category === "single-origin" || category === "blends";
+  const label = (origin || name).split("/")[0].trim().toUpperCase();
+  return (
+    <svg viewBox="0 0 400 400" className={className} role="img" aria-label={name}>
+      <rect width="400" height="400" fill={bg} />
+      <circle cx={80 + (hash(slug) % 240)} cy="90" r="120" fill={accent} opacity="0.12" />
+      {isCoffee ? (
+        <g>
+          <path d="M130 95h140l18 240a12 12 0 0 1-12 13H124a12 12 0 0 1-12-13z" fill={ink} />
+          <path d="M130 95l10-25h120l10 25z" fill={accent} />
+          <rect x="140" y="170" width="120" height="110" rx="6" fill={bg} />
+          <text x="200" y="200" textAnchor="middle" fontSize="11" letterSpacing="3" fill={accent} fontFamily="ui-sans-serif, system-ui">
+            EMBER &amp; OAK
+          </text>
+          <text x="200" y="235" textAnchor="middle" fontSize={label.length > 10 ? 14 : 18} fontWeight="700" fill={ink} fontFamily="ui-serif, Georgia, serif">
+            {label}
+          </text>
+          <path d="M165 255h70" stroke={accent} strokeWidth="2" />
+          <text x="200" y="272" textAnchor="middle" fontSize="9" letterSpacing="2" fill={ink} opacity="0.7" fontFamily="ui-sans-serif, system-ui">
+            {category === "blends" ? "BLEND · 340G" : "WHOLE BEAN · 250G"}
+          </text>
+        </g>
+      ) : (
+        <Gear slug={slug} ink={ink} />
+      )}
+    </svg>
+  );
+}
