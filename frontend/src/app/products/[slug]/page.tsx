@@ -185,3 +185,15 @@ export default async function ProductPage({ params }: Props) {
     </div>
   );
 }
+
+function Accordion({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="group py-2" open={open}>
+      <summary className="flex min-h-12 list-none items-center justify-between font-medium [&::-webkit-details-marker]:hidden">
+        {title}
+        <PlusIcon className="transition-transform duration-300 group-open:rotate-45" />
+      </summary>
+      <div className="pb-6 pt-2">{children}</div>
+    </details>
+  );
+}
