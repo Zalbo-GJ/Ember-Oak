@@ -244,3 +244,11 @@ function SubscriptionsList() {
     </section>
   );
 }
+
+export default function AccountSubscriptionsPage() {
+  return (
+    <Suspense fallback={<Skeleton lines={4} label="Loading subscriptions" />}>
+      <SubscriptionsList />
+    </Suspense>
+  );
+}
