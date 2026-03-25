@@ -197,3 +197,11 @@ function SubscribeForm() {
     </div>
   );
 }
+
+export default function SubscribePage() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-24 pt-14 sm:px-6 lg:px-10">
+      <Suspense fallback={<Skeleton lines={5} label="Loading" />}><SubscribeForm /></Suspense>
+    </div>
+  );
+}
