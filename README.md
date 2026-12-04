@@ -1,12 +1,80 @@
-# Ember & Oak: full-stack ecommerce demo
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg">
+  <img src="docs/hero-light.svg" alt="Ember & Oak: Full-stack storefront for a specialty coffee roaster: faceted shop, Stripe checkout, subscriptions and an editorial, motion-rich design." width="100%">
+</picture>
 
-A storefront for a fictional specialty coffee roaster, built as a portfolio project.
+<p align="center">
+  <a href="#-quick-start"><img src="https://img.shields.io/badge/Quick_start-30363d?style=for-the-badge" alt="Quick start"></a>
+  <br>
+  <img src="https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js"> <img src="https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React"> <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"> <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+</p>
 
-**Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4
-**Backend:** Django 5.2, Django REST Framework, SimpleJWT, django-filter
-**Payments:** Stripe Checkout (test mode), with a built-in demo mode when no key is set
+<table>
+  <tr>
+    <td width="50%" valign="top">🔎&nbsp; <b>Faceted shop:</b> multi-select filters with live option counts, a price slider, search and filter chips</td>
+    <td width="50%" valign="top">🧾&nbsp; <b>Checkout you can't tamper with:</b> prices, shipping and stock recalculated on the server in one transaction</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">💳&nbsp; <b>Stripe Checkout:</b> test mode with webhooks, or instant demo payments when no key is set</td>
+    <td width="50%" valign="top">🔁&nbsp; <b>Subscriptions:</b> 10% off, any grind and schedule; skip, pause, swap or cancel from the account</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">🔐&nbsp; <b>Accounts:</b> JWT sign-in, wishlist that merges guest saves, address book, password reset</td>
+    <td width="50%" valign="top">🎞️&nbsp; <b>Motion:</b> GSAP + Lenis smooth scroll, reveals and magnetic buttons, all off under reduced motion</td>
+  </tr>
+</table>
 
-## Features
+<h3 align="center">📸 Screens</h3>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/01-home.jpg"><img src="docs/screens/01-home.jpg" alt="Home: Full-bleed hero with a word-by-word reveal and count-up stats"></a><br><b>Home</b><br><sub>Full-bleed hero with a word-by-word reveal and count-up stats</sub></td>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/02-favourites.jpg"><img src="docs/screens/02-favourites.jpg" alt="Favourites: Draggable product carousel with quick add"></a><br><b>Favourites</b><br><sub>Draggable product carousel with quick add</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/03-shop.jpg"><img src="docs/screens/03-shop.jpg" alt="Shop: Faceted filters with live counts, price slider and search"></a><br><b>Shop</b><br><sub>Faceted filters with live counts, price slider and search</sub></td>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/04-product.jpg"><img src="docs/screens/04-product.jpg" alt="Product: Tasting notes, roast meter and a subscribe-and-save option"></a><br><b>Product</b><br><sub>Tasting notes, roast meter and a subscribe-and-save option</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/05-cart-drawer.jpg"><img src="docs/screens/05-cart-drawer.jpg" alt="Cart drawer: Slide-out cart with a free-shipping progress bar"></a><br><b>Cart drawer</b><br><sub>Slide-out cart with a free-shipping progress bar</sub></td>
+    <td width="50%" align="center" valign="top"><a href="docs/screens/06-our-story.jpg"><img src="docs/screens/06-our-story.jpg" alt="Our story: Editorial sections with clip-path image reveals"></a><br><b>Our story</b><br><sub>Editorial sections with clip-path image reveals</sub></td>
+  </tr>
+</table>
+
+<a id="-quick-start"></a>
+
+<details>
+<summary><b>🚀 Quick start</b></summary>
+
+```bash
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate && python manage.py seed
+python manage.py runserver 8000
+```
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Storefront on http://localhost:3000. Demo logins: `demo` / `demo12345` and `admin` / `admin12345` (can open `/admin/`). Run API tests with `python manage.py test`.
+
+</details>
+
+<details>
+<summary><b>🧰 Tech stack</b></summary>
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, GSAP, Lenis |
+| API | Django 5.2, Django REST Framework, SimpleJWT, django-filter |
+| Payments | Stripe Checkout and Billing (test mode), demo mode without a key |
+| Data | SQLite (dev), Django admin for catalogue and orders |
+
+</details>
+
+<details>
+<summary><b>✨ All features</b></summary>
 
 - Faceted shop filters that apply instantly: multi-select category, origin, process and roast level, a two-thumb price slider, an in-stock switch, debounced search, active-filter chips and a mobile bottom sheet. Option counts update with every other active filter (`/api/products/facets/`)
 - Product pages with origin and tasting notes, star ratings, reviews and related products
@@ -32,52 +100,10 @@ A storefront for a fictional specialty coffee roaster, built as a portfolio proj
 - Optimised images via `next/image` (AVIF/WebP), with an illustrated SVG fallback for products without a photo
 - API test suite covering pricing, shipping, stock limits, auth and order privacy
 
-## Project layout
+</details>
 
-```
-backend/            Django API
-  config/           settings and root URLs
-  accounts/         register, login (JWT), /me
-  store/            models, serializers, viewsets, checkout service, seed command, tests
-frontend/           Next.js storefront
-  src/app/          routes: /, /shop, /products/[slug], /cart, /checkout, /orders, /login, /register
-  src/lib/          API client, auth context, cart context
-  src/components/   UI components
-```
-
-## Running locally
-
-Requires Python 3.12+ and Node 22+.
-
-### 1. API (http://localhost:8000)
-
-```bash
-cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py seed        # demo catalog + users
-python manage.py runserver 8000
-```
-
-Demo logins: `demo` / `demo12345` (customer) and `admin` / `admin12345` (staff, can open `/admin/`).
-
-### 2. Storefront (http://localhost:3000)
-
-```bash
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
-```
-
-### Tests
-
-```bash
-cd backend && python manage.py test
-```
-
-## Stripe test mode (optional)
+<details>
+<summary><b>💳 Stripe test mode</b></summary>
 
 1. Put your test secret key in the API environment: `STRIPE_SECRET_KEY=sk_test_...`
 2. Forward webhooks: `stripe listen --forward-to localhost:8000/api/webhooks/stripe/`, then set `STRIPE_WEBHOOK_SECRET` to the `whsec_...` value it prints.
@@ -87,7 +113,10 @@ Subscriptions use the same webhook endpoint. `stripe listen` forwards `invoice.p
 
 Without a key, the checkout button reads "Place order" and orders are marked paid straight away.
 
-## API overview
+</details>
+
+<details>
+<summary><b>🔌 API overview</b></summary>
 
 | Method | Endpoint | Notes |
 | --- | --- | --- |
@@ -111,6 +140,24 @@ Without a key, the checkout button reads "Place order" and orders are marked pai
 
 Product and category write endpoints are limited to staff users.
 
-## Credits
+</details>
 
-Photography from [Unsplash](https://unsplash.com), used under the Unsplash License. Ember & Oak is a fictional brand.
+<details>
+<summary><b>🗂️ Project layout</b></summary>
+
+```
+backend/            Django API
+  config/           settings and root URLs
+  accounts/         register, login (JWT), /me
+  store/            models, serializers, viewsets, checkout service, seed command, tests
+frontend/           Next.js storefront
+  src/app/          routes: /, /shop, /products/[slug], /cart, /checkout, /orders, /login, /register
+  src/lib/          API client, auth context, cart context
+  src/components/   UI components
+```
+
+</details>
+
+<sub>Photography from [Unsplash](https://unsplash.com), used under the Unsplash License. Ember & Oak is a fictional brand.</sub>
+
+<p align="right"><sub>Made by <a href="https://github.com/Zalbo-GJ">Zalbo</a> · more projects on my profile</sub></p>
